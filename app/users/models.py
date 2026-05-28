@@ -1,11 +1,8 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime
 from sqlalchemy.sql import func 
 from sqlalchemy.orm import relationship 
-from passlib.context import CryptContext
+import bcrypt
 from core.database import Base
-
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class UserModel(Base):
     __tablename__ = "users"
@@ -17,13 +14,19 @@ class UserModel(Base):
     created_date = Column(DateTime, server_default=func.now())
     updated_date = Column(DateTime, server_default=func.now(), server_onupdate=func.now())
 
-    tasks = relationship("Task",back_populates="user")
+    tasks = relationship("Task", back_populates="user")
 
     def hash_password(self, plain_password: str) -> str:
         """Hashes the given password using bcrypt."""
-        return pwd_context.hash(plain_password)
-
+        password_bytes = plain_password.encode('utf-8')[:72]
+        salt = bcrypt.gensalt()
+        return bcrypt.hashpw(password_bytes, salt).decode('utf-8')
 
     def verify_password(self, plain_password: str) -> bool:
         """Verifies the given password against the stored hash."""
-        return pwd_context.verify(plain_password, self.password)
+        password_bytes = plain_password.encode('utf-8')[:72]
+        stored_hash_bytes = self.password.encode('utf-8')
+        return bcrypt.checkpw(password_bytes, stored_hash_bytes)
+    
+    def set_password(self, plain_text: str) -> None:
+        self.password = self.hash_password(plain_text)

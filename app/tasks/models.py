@@ -17,7 +17,8 @@ class Task(Base):
     created_at = Column(DateTime,server_default=func.now())
     updated_at = Column(DateTime,server_default=func.now(),server_onupdate=func.now())
     
-    user = relationship("Task",back_populates="tasks",uselist=False)
+    # user = relationship("Task",back_populates="tasks",uselist=False)
+    user = relationship("UserModel", back_populates="tasks", uselist=False)
 
     def __repr__(self) -> str:
         return f"Task(id={self.id!r}, title={self.title!r}, is_done={self.is_done!r})"
