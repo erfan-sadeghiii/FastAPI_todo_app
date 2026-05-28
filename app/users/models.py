@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime
+from sqlalchemy import Boolean, Column, Integer, String,Text,func,DateTime , ForeignKey
 from sqlalchemy.sql import func 
 from sqlalchemy.orm import relationship 
 import bcrypt
@@ -15,6 +15,7 @@ class UserModel(Base):
     updated_date = Column(DateTime, server_default=func.now(), server_onupdate=func.now())
 
     tasks = relationship("Task", back_populates="user")
+    tokens = relationship("Token", back_populates="user")  
 
     def hash_password(self, plain_password: str) -> str:
         """Hashes the given password using bcrypt."""
@@ -30,3 +31,16 @@ class UserModel(Base):
     
     def set_password(self, plain_text: str) -> None:
         self.password = self.hash_password(plain_text)
+
+
+
+class Token(Base):
+    __tablename__ = "tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token = Column(String, unique=True)
+    expiration = Column(DateTime)
+    user_id = Column(Integer, ForeignKey("users.id"))  
+    
+    # user = relationship("User", back_populates="tokens") 
+    user = relationship("UserModel", back_populates="tokens")

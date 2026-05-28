@@ -1,14 +1,18 @@
 from fastapi import APIRouter , Path ,Depends,HTTPException,Query,status
 from users.schemas import *
 from typing import List
-from users.models import UserModel
+from users.models import UserModel,Token
 from sqlalchemy.orm import Session
 from core.database import get_db
 from fastapi.responses import JSONResponse
+import secrets
+
 
 router = APIRouter(tags=["users"])
 
 
+def generate_token(length=32):
+    return secrets.token_hex(length)
 
 
 
@@ -28,5 +32,20 @@ async def user_register(request: UserRegisterSchema, db: Session = Depends(get_d
 
 @router.post("/login")
 async def user_login(request: UserLoginSchema, db: Session = Depends(get_db)):
+    user_obj = db.query(UserModel).filter_by(username=request.username.lower()).first()
 
-    return JSONResponse(status_code=status.HTTP_200_OK, content={"detail": "Login successful"})
+    if not user_obj :
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="doesnt exist")
+    if not user_obj.verify_password(request.password) :
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="passsword incorrect")
+    
+    token_obj = Token(user_id = user_obj.id , token =generate_token())
+    db.add(token_obj)
+    db.commit()
+    db.refresh(token_obj)
+    return JSONResponse(content={"detail":"logged in succesfully","token":token_obj.token})
+
+
+
+
+    # return JSONResponse(status_code=status.HTTP_200_OK, content={"detail": "Login successful"})

@@ -70,4 +70,19 @@ def api_key_private(api_key = Depends(header_schema)):
     return "api key private !!!!"
 
 
+htttp_bearer = HTTPBearer(scheme_name="Token") 
+@app.get("/bear-private")
+def http_bearer_private(credentials : HTTPAuthorizationCredentials = Depends(htttp_bearer) , db:Session = Depends(get_db) ):
+
+    # print(credentials)
+    # return "api key private !!!!"
+    token_obj = db.query(Token).filter_by(token=credentials.credentials).one_or_none()
+    if not token_obj:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="credentials not provided"
+        )
+
+    return token_obj.user
+
 
