@@ -1,10 +1,13 @@
-from fastapi import FastAPI ,Depends
+from fastapi import FastAPI ,Depends ,HTTPException,status
 from tasks.routes import router as tasks_router
 from users.routes import router as users_router
 from contextlib import asynccontextmanager
 from users.models import UserModel
+from sqlalchemy.orm import Session
+from core.database import get_db
+from users.models import UserModel,Token
 
-from fastapi.security import HTTPBasic , HTTPBasicCredentials
+from fastapi.security import HTTPBasic , HTTPBasicCredentials , APIKeyHeader ,APIKeyQuery ,HTTPAuthorizationCredentials ,HTTPBearer
 from auth.basic_auth import get_current_username
 
 security = HTTPBasic()
@@ -54,5 +57,17 @@ def private(user : UserModel = Depends(get_current_username)):
     # print(credentials)
     print(user)
     return "private !!!!"
+
+header_schema = APIKeyHeader(name="x-key")
+# header_schema = APIKeyQuery(name="x-key")
+
+
+
+@app.get("/api-key-private")
+def api_key_private(api_key = Depends(header_schema)):
+
+    print(api_key)
+    return "api key private !!!!"
+
 
 
