@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from tasks.routes import router as tasks_router
+from users.routes import router as users_router
 from contextlib import asynccontextmanager
 
 
@@ -33,5 +34,6 @@ def home():
     return "hello"
 
 app.include_router(tasks_router)
+app.include_router(users_router)
 
 
