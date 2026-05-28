@@ -1,8 +1,13 @@
-from fastapi import FastAPI
+from fastapi import FastAPI ,Depends
 from tasks.routes import router as tasks_router
 from users.routes import router as users_router
 from contextlib import asynccontextmanager
+from users.models import UserModel
 
+from fastapi.security import HTTPBasic , HTTPBasicCredentials
+from auth.basic_auth import get_current_username
+
+security = HTTPBasic()
 
 @asynccontextmanager
 async def life_span(app: FastAPI):
@@ -35,5 +40,19 @@ def home():
 
 app.include_router(tasks_router)
 app.include_router(users_router)
+
+
+
+@app.get("/pulbic")
+def pulbic():
+    return "public !!!!"
+
+
+@app.get("/private")
+def private(user : UserModel = Depends(get_current_username)):
+# def private(credentials: HTTPBasicCredentials = Depends(security)):
+    # print(credentials)
+    print(user)
+    return "private !!!!"
 
 
