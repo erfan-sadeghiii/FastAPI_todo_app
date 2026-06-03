@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from core.database import get_db
 from fastapi.responses import JSONResponse
 import secrets
-
+from auth.jwt_auth import generate_access_token,generate_refresh_token,decode_refresh_token
 
 router = APIRouter(tags=["users"])
 
@@ -43,9 +43,19 @@ async def user_login(request: UserLoginSchema, db: Session = Depends(get_db)):
     db.add(token_obj)
     db.commit()
     db.refresh(token_obj)
-    return JSONResponse(content={"detail":"logged in succesfully","token":token_obj.token})
+    access = generate_access_token(user_obj.id)
+    refresh = generate_refresh_token(user_obj.id)
+    return JSONResponse(content={"detail":"logged in succesfully","token":token_obj.token,"access":access,"refresh":refresh})
 
 
 
 
     # return JSONResponse(status_code=status.HTTP_200_OK, content={"detail": "Login successful"})
+
+
+
+@router.post("/refresh-token")
+async def user_refresh_token(request:UserRefreshTokenSchema,db:Session=Depends(get_db)):
+    user_id = decode_refresh_token(request.refresh_token)
+    access = generate_access_token(user_id)
+    return JSONResponse(content={"access":access})

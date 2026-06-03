@@ -19,5 +19,6 @@ class UserRegisterSchema(BaseModel):
         return password_confirm
 
 
-
+class UserRefreshTokenSchema(BaseModel):
+    refresh_token : str = Field(...)
 
