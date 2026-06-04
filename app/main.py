@@ -1,4 +1,7 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Response, Request
+from fastapi import FastAPI, Depends, HTTPException, status, Response, Request,HTTPException 
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as starlette_HTTPException
+from fastapi.exceptions import RequestValidationError
 from tasks.routes import router as tasks_router
 from users.routes import router as users_router
 from contextlib import asynccontextmanager
@@ -6,7 +9,7 @@ from users.models import UserModel
 from sqlalchemy.orm import Session
 from core.database import get_db
 from users.models import UserModel, Token
-from fastapi.middleware import CORSMiddleware
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import (
     HTTPBasic,
     HTTPBasicCredentials,
@@ -130,3 +133,30 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(starlette_HTTPException)
+async def http_exception_handler(request,exc):
+    error_response ={
+        "error" :True,
+        "status_code": exc.status_code,
+        "msg" : str(exc.detail)
+    }
+
+    return JSONResponse(status_code=exc.status_code,content=error_response)
+
+
+
+@app.exception_handler(RequestValidationError)
+async def http_exception_handler(request,exc):
+    error_response ={
+        "error" :True,
+        "status_code": status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "msg" : "there sa a fucking problem"
+    }
+
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,content=error_response)
+
+
+
+
