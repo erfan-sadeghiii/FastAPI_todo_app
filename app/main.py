@@ -1,4 +1,12 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Response, Request,HTTPException 
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    status,
+    Response,
+    Request,
+    HTTPException,
+)
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as starlette_HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +28,13 @@ from fastapi.security import (
 )
 from auth.basic_auth import get_current_username
 import time
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.interval import IntervalTrigger
+import httpx
+scheduler = AsyncIOScheduler()
+
+def my_task():
+    print(f"Task executed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
 security = HTTPBasic()
 
@@ -27,12 +42,18 @@ security = HTTPBasic()
 @asynccontextmanager
 async def life_span(app: FastAPI):
     print("s")
+    scheduler.add_job(my_task,IntervalTrigger(seconds=10))
+    scheduler.start()
+    print("scheduler start")
     yield
+    scheduler.shutdown()
+    print("scheduler end")
     print("e")
 
 
 # app = FastAPI(lifespan=life_span,openapi_tags=tags_metdata)
 app = FastAPI(
+    lifespan=life_span,
     title="Simple Todo App Api",
     description="this is a simple blog app with minimal usage of authentication and post managing",
     version="0.0.1",
@@ -119,7 +140,7 @@ def set_cookie(response: Response):
 
 
 @app.get("/get-cookie")
-def set_cookie(request: Request):
+def get_cookie(request: Request):
     print(request.cookies)
     return {"message": request.cookies}
 
@@ -136,27 +157,92 @@ app.add_middleware(
 
 
 @app.exception_handler(starlette_HTTPException)
-async def http_exception_handler(request,exc):
-    error_response ={
-        "error" :True,
+async def http_exception_handler(request, exc):
+    error_response = {
+        "error": True,
         "status_code": exc.status_code,
-        "msg" : str(exc.detail)
+        "msg": str(exc.detail),
     }
 
-    return JSONResponse(status_code=exc.status_code,content=error_response)
-
+    return JSONResponse(status_code=exc.status_code, content=error_response)
 
 
 @app.exception_handler(RequestValidationError)
-async def http_exception_handler(request,exc):
-    error_response ={
-        "error" :True,
+async def http_exception_handler_2(request, exc):
+    error_response = {
+        "error": True,
         "status_code": status.HTTP_422_UNPROCESSABLE_CONTENT,
-        "msg" : "there sa a fucking problem"
+        "msg": "there is a fucking problem",
     }
 
-    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,content=error_response)
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content=error_response
+    )
 
 
+from fastapi import BackgroundTasks
+
+import random
+
+task_counter =1
+
+def start_task(task_id):
+    print("task has started",task_id)
+    print("doing the process",task_id)
+    time.sleep(random.randint(3,10))
+    print("finished task",task_id)
+
+
+
+@app.get("/initialize-a-background-task",status_code=200)
+async def initial_task(background_tasks:BackgroundTasks):
+    global task_counter
+    background_tasks.add_task(start_task,task_id=task_counter)
+    task_counter+=1
+    return JSONResponse(content={"detail":"wait !"})
+
+
+from fastapi_cache import FastAPICache
+from fastapi_cache.backends.inmemory import InMemoryBackend
+from fastapi_cache.decorator import cache
+
+cache_backend = InMemoryBackend()
+FastAPICache.init(cache_backend)
+
+async def request_current_weather(latitude:float , longitude:float):
+    url = "https://api.open-meteo.com/v1/forecast"
+    params ={
+        "latitude":latitude,
+        "longitude":longitude,
+        "current_weather": True,
+    }
+
+    async with httpx.AsyncClient() as client :
+        response = await client.get(url,params= params)
+
+    if response.status_code == 200:
+        data = response.json()
+        current_weather = data.get("current_weather",{})
+        return current_weather
+    else:
+        return None
+
+@app.get("/fetch-current-weather",status_code=200)
+async def fetch_current_weather(latitude:float = 40.7128,longitude:float=-74.0060):
+    cache_key = f"weather-{latitude}-{longitude}"
+    
+    cached_data = await cache_backend.get(cache_key)
+    if cached_data:
+        return JSONResponse(content={"current_weather":cached_data})
+    
+
+    current_weather = await request_current_weather(latitude,longitude)
+
+    if current_weather:
+        # cache_backend.set(cache_key,currrent_weather,10)
+        await cache_backend.set(cache_key, current_weather, 10)  # Added await
+        return JSONResponse(content={"current_weather":current_weather})
+    else:
+        return JSONResponse(content={"detail":"Failed to fetch weather"},status_code=500)
 
 
