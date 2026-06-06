@@ -61,6 +61,9 @@ services:
     volumes:
       - ./app/core/locust:/mnt/locust
     command: -f /mnt/locust/locustfile.py
+    
+    networks:
+      - app-network
 
   backend:
     build: 
