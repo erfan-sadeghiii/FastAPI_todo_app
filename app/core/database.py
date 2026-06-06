@@ -13,7 +13,7 @@ from core.config import Setting
 engine = create_engine(
     # SQLALCHEMY_DATABASE_URL,
     Setting.SQL_ALCHEMY_DB_URL,
-    connect_args={"check_same_thread": False}  # Only needed for SQLite
+    # connect_args={"check_same_thread": False}  # Only needed for SQLite
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
