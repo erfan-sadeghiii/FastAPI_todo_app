@@ -30,11 +30,24 @@ from auth.basic_auth import get_current_username
 import time
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from apscheduler.jobstores.redis import RedisJobStore
 import httpx
-scheduler = AsyncIOScheduler()
+import logging
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+jobStores = {
+    "default":RedisJobStore(jobs_key="apscheduler.jobs", run_times_key="apscheduler.run_times",host="redis",port=6379,db=1)
+}
+
+# scheduler = AsyncIOScheduler()
+scheduler = AsyncIOScheduler(jobstores=jobStores)
+
+from core.config import Setting
 def my_task():
-    print(f"Task executed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    # print(f"Task executed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"Task executed at {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
 security = HTTPBasic()
 
@@ -42,7 +55,7 @@ security = HTTPBasic()
 @asynccontextmanager
 async def life_span(app: FastAPI):
     print("s")
-    scheduler.add_job(my_task,IntervalTrigger(seconds=10))
+    scheduler.add_job(my_task,IntervalTrigger(seconds=10),id="my_task",replace_existing=True)
     scheduler.start()
     print("scheduler start")
     yield
@@ -201,13 +214,33 @@ async def initial_task(background_tasks:BackgroundTasks):
     task_counter+=1
     return JSONResponse(content={"detail":"wait !"})
 
+from  core.celery_conf import add_number
+from celery.result import AsyncResult
+
+@app.get("/initialize-celery-task",status_code=200)
+async def initial_celery_task():
+    # add_number.delay(1,2)
+    return JSONResponse(content={"detail":add_number.delay(1,2).id})
+
+
+@app.get("/check-celery-task-result",status_code=200)
+async def check_task(task_id:str):
+    # add_number.delay(1,2)
+    result = AsyncResult(task_id).ready()
+    return JSONResponse(content={"result":result})
+
 
 from fastapi_cache import FastAPICache
-from fastapi_cache.backends.inmemory import InMemoryBackend
+# from fastapi_cache.backends.inmemory import InMemoryBackend
+from fastapi_cache.backends.redis import RedisBackend
 from fastapi_cache.decorator import cache
 
-cache_backend = InMemoryBackend()
-FastAPICache.init(cache_backend)
+from redis import asyncio as aioredis
+
+# cache_backend = InMemoryBackend()
+redis = aioredis.from_url(Setting.REDIS_URL)
+cache_backend = RedisBackend(redis,)
+FastAPICache.init(cache_backend,prefix="fastapi-cache")
 
 async def request_current_weather(latitude:float , longitude:float):
     url = "https://api.open-meteo.com/v1/forecast"
@@ -228,21 +261,32 @@ async def request_current_weather(latitude:float , longitude:float):
         return None
 
 @app.get("/fetch-current-weather",status_code=200)
+@cache(expire=10)
 async def fetch_current_weather(latitude:float = 40.7128,longitude:float=-74.0060):
-    cache_key = f"weather-{latitude}-{longitude}"
+    # cache_key = f"weather-{latitude}-{longitude}"
     
-    cached_data = await cache_backend.get(cache_key)
-    if cached_data:
-        return JSONResponse(content={"current_weather":cached_data})
+    # cached_data = await cache_backend.get(cache_key)
+    # if cached_data:
+    #     return JSONResponse(content={"current_weather":cached_data})
     
 
     current_weather = await request_current_weather(latitude,longitude)
 
     if current_weather:
         # cache_backend.set(cache_key,currrent_weather,10)
-        await cache_backend.set(cache_key, current_weather, 10)  # Added await
+        # await cache_backend.set(cache_key, current_weather, 10)  # Added await
         return JSONResponse(content={"current_weather":current_weather})
     else:
         return JSONResponse(content={"detail":"Failed to fetch weather"},status_code=500)
 
+from core.email_util import send_mail
 
+@app.get("/send-mail",status_code=200)
+async def test_send_mail():
+    await send_mail(
+        subject="Test Email from FastAPI",
+        recipients=["ernstosadeghi@gmail.com"],
+        body ="This is a test emailsent using the fastapi mail"
+    ) 
+
+    return JSONResponse(content={"detail":"mail has been sent"})
