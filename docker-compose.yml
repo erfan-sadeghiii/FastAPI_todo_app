@@ -1,0 +1,138 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres  
+    volumes:  
+      - ./postgres/data/:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+    ports:
+      - "5432:5432"
+    networks:
+      - app-network
+  redis:
+    image: redis:alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    networks:           
+    - app-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+  smtp4dev:
+    image: rnwood/smtp4dev:v3
+    restart: on-failure
+    ports:
+      # Change the number before : to the port the web interface should be accessible on
+      # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
+      - '5000:80'
+      # Change the number before : to the port the SMTP server should be accessible on
+      # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
+      - '25:25'
+      # Change the number before : to the port the IMAP server should be accessible on
+      # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
+      - '143:143'
+      # Change the number before : to the port the POP3 server should be accessible on
+      # Add 127.0.0.1: prefix for localhost-only access (recommended for security)
+      - '110:110'
+    volumes:
+      # This is where smtp4dev stores the database..
+        - ./smtp4dev-data/data/:/smtp4dev
+    networks:
+      - app-network
+
+  locust:
+    image: locustio/locust
+    container_name: locust
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./app/core/locust:/mnt/locust
+    command: -f /mnt/locust/locustfile.py
+
+  backend:
+    build: 
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: backend
+    depends_on:
+      redis:
+        condition: service_healthy 
+      db:
+        condition: service_healthy 
+    environment:
+      SQL_ALCHEMY_DB_URL: postgresql://postgres:postgres@db:5432/postgres  
+      JWT_SEC_KEY: test
+      REDIS_URL : redis://redis:6379
+    ports:
+      - "8000:8000"  
+    command: bash -c 'fastapi dev main.py --host 0.0.0.0 --port 8000'
+    volumes:
+      - ./app:/user/src/core/app  
+      
+    networks:
+      - app-network
+  celery_worker:
+    build: 
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: celery_worker
+    depends_on:
+      redis:
+        condition: service_healthy 
+      db:
+        condition: service_healthy 
+    environment:
+      SQL_ALCHEMY_DB_URL: postgresql://postgres:postgres@db:5432/postgres  
+      JWT_SEC_KEY: test
+      REDIS_URL : redis://redis:6379
+    command: bash -c 'celery -A core.celery_conf worker --loglevel=info '
+    volumes:
+      - ./app:/user/src/core/app  
+      
+    networks:
+      - app-network
+  celery_beat:
+    build: 
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: celery_beat
+    depends_on:
+      redis:
+        condition: service_healthy 
+      db:
+        condition: service_healthy 
+    environment:
+      SQL_ALCHEMY_DB_URL: postgresql://postgres:postgres@db:5432/postgres  
+      JWT_SEC_KEY: test
+      REDIS_URL : redis://redis:6379
+    command: bash -c 'celery -A core.celery_conf beat --loglevel=info '
+    volumes:
+      - ./app:/user/src/core/app  
+      
+    networks:
+      - app-network
+
+  flower:
+    image: mher/flower:0.9.7        # ⚠️ !!! it depends on your celery version !!! 
+    command: ['flower','--broker=redis://redis:6379/3','--port=5555']
+    ports:
+      - 5555:5555
+    depends_on:
+      redis:
+        condition: service_healthy 
+networks:
+  app-network:
+    driver: bridge
