@@ -20,8 +20,10 @@ if config.config_file_name is not None:
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_PATH = BASE_DIR /".env"
 
-load_dotenv(ENV_PATH)
-
+if ENV_PATH.exists():
+    load_dotenv(ENV_PATH)
+else:
+    print(".env not found")
 DB_URL = os.getenv("SQL_ALCHEMY_DB_URL")
 
 config =context.config
@@ -62,7 +64,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=True # onlt for sqlite
+        # render_as_batch=True # onlt for sqlite
     )
 
     with context.begin_transaction():
@@ -85,7 +87,7 @@ def run_migrations_online() -> None:
     with connectable.connect() as connection:
         context.configure(
             connection=connection, target_metadata=target_metadata,
-             render_as_batch=True # onlt for sqlite
+            #  render_as_batch=True # onlt for sqlite
         )
 
         with context.begin_transaction():
