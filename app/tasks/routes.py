@@ -59,7 +59,7 @@ async def create_task(
 ):
     data = request.model_dump()
     data.update({"user_id": user.id})
-    task_obj = Task(data)
+    task_obj = Task(**data)
     db.add(task_obj)
     db.commit()
     db.refresh(task_obj)
